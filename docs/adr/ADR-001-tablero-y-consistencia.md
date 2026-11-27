@@ -69,36 +69,42 @@ Se adopta la **Alternativa A (Cálculo Dinámico Bajo Demanda sobre PostgreSQL i
 ### 5.1 Diagrama C4 - Nivel 1: Contexto del Sistema
 
 ```mermaid
-C4Context
-    title Diagrama de Contexto - Sistema de Vías Escolares de Bogotá
+flowchart TB
+    classDef person fill:#08427b,stroke:#052e56,color:#ffffff,rx:8,ry:8
+    classDef system fill:#1168bd,stroke:#0b4884,color:#ffffff,rx:6,ry:6
+    classDef ext fill:#64748b,stroke:#475569,color:#ffffff,rx:6,ry:6
 
-    Person(coordinador, "Coordinador de Movilidad", "Supervisa demoras en tiempo real y analiza el balance de corredores al cierre de jornada.")
-    System(sistema, "Sistema Vías Escolares Bogotá", "Recibe telemetría de buses, detecta detenciones o pérdidas de señal y calcula indicadores por corredor y franja.")
-    System_Ext(simulador, "Simulador de Flota Escolar", "Genera eventos de entrada/salida de tramos y reportes periódicos de velocidad.")
+    coord["<b>Coordinador de Movilidad</b><br/><i>[Persona]</i><br/><br/>Supervisa demoras en tiempo real y analiza<br/>el balance de corredores al cierre de jornada."]:::person
+    sys["<b>Sistema Vías Escolares Bogotá</b><br/><i>[Sistema de Software]</i><br/><br/>Recibe telemetría de buses, detecta detenciones<br/>o pérdidas de señal y calcula indicadores."]:::system
+    sim["<b>Simulador de Flota Escolar</b><br/><i>[Sistema Externo]</i><br/><br/>Genera eventos de entrada/salida de tramos<br/>y reportes periódicos de velocidad."]:::ext
 
-    Rel(simulador, sistema, "Envía eventos de telemetría y velocidad", "HTTP / JSON")
-    Rel(coordinador, sistema, "Consulta mapa en tiempo real y tablero de jornada", "HTTP / Web")
+    coord -- "Consulta mapa en tiempo real<br/>y tablero de jornada [HTTP/Web]" --> sys
+    sim -- "Envía eventos de telemetría<br/>y velocidad [HTTP/JSON]" --> sys
 ```
 
 ### 5.2 Diagrama C4 - Nivel 2: Contenedores (Despliegue en EC2)
 
 ```mermaid
-C4Container
-    title Diagrama de Contenedores - Instancia EC2 (Docker Compose)
+flowchart TB
+    classDef person fill:#08427b,stroke:#052e56,color:#ffffff,rx:8,ry:8
+    classDef container fill:#2563eb,stroke:#1d4ed8,color:#ffffff,rx:6,ry:6
+    classDef db fill:#0284c7,stroke:#0369a1,color:#ffffff,rx:6,ry:6
 
-    Person(coordinador, "Coordinador de Movilidad", "Navegador Web")
+    coord["<b>Coordinador de Movilidad</b><br/><i>[Persona · Navegador Web]</i>"]:::person
 
-    Container_Boundary(ec2, "AWS EC2 Instance (Docker Compose)") {
-        Container(web, "Frontend Web (Nginx + Leaflet)", "HTML5, JS, Leaflet", "Renderiza mapa de tramos de Bogotá, estado de buses y tablero de indicadores.")
-        Container(api, "API Backend", "Python 3.11, FastAPI", "Valida eventos, garantiza idempotencia, detecta timeouts y calcula agregaciones.")
-        Container(sim, "Simulador de Buses", "Python 3.11, HTTPX", "Ejecuta escenarios de prueba de ficha y simulación de jornada.")
-        ContainerDb(db, "Base de Datos", "PostgreSQL 16", "Almacena corredores, tramos, recorridos y eventos de telemetría con persistencia en volumen.")
-    }
+    subgraph ec2 ["AWS EC2 Instance (Docker Compose)"]
+        direction TB
+        web["<b>Frontend Web (Nginx + Leaflet)</b><br/><i>[Contenedor: HTML5, JS, Leaflet]</i><br/>Renderiza mapa de tramos de Bogotá,<br/>estado de buses y tablero."]:::container
+        sim["<b>Simulador de Buses</b><br/><i>[Contenedor: Python 3.11, HTTPX]</i><br/>Ejecuta escenarios de prueba de ficha<br/>y simulación de jornada."]:::container
+        api["<b>API Backend</b><br/><i>[Contenedor: Python 3.11, FastAPI]</i><br/>Valida eventos, garantiza idempotencia,<br/>detecta timeouts y calcula métricas."]:::container
+        db[("<b>Base de Datos</b><br/><i>[Contenedor: PostgreSQL 16]</i><br/>Almacena corredores, tramos, recorridos<br/>y eventos con volumen persistente.")]:::db
 
-    Rel(coordinador, web, "Accede a la interfaz", "HTTP :80")
-    Rel(web, api, "Consume endpoints REST", "HTTP/JSON :8000")
-    Rel(sim, api, "Publica eventos (POST /eventos)", "HTTP/JSON :8000")
-    Rel(api, db, "Lee y escribe datos transaccionales", "TCP/SQL :5432")
+        web -- "Consume endpoints REST<br/>[HTTP/JSON :8000]" --> api
+        sim -- "Publica eventos (POST /eventos)<br/>[HTTP/JSON :8000]" --> api
+        api -- "Lee y escribe datos transaccionales<br/>[TCP/SQL :5432]" --> db
+    end
+
+    coord -- "Accede a la interfaz [HTTP :80]" --> web
 ```
 
 ### 5.3 Diagrama de Secuencia UML: Ingestión Idempotente y Consulta de Tablero
