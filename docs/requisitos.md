@@ -44,7 +44,7 @@ Si un tramo o corredor no registra ningún recorrido terminado dentro de la fran
 El indicador de buses en vías exclusivas contabiliza el número de vehículos únicos (`COUNT(DISTINCT bus_id)`) que registraron al menos un evento válido en tramos marcados con `es_exclusivo_escolar = TRUE` durante la jornada[cite: 1].
 
 ### RN-06 · Umbral de Pérdida de Transmisión
-Se define un umbral máximo de silencio (`TIMEOUT_TRANSMISION_SEG = 30`). Si $(t_{\text{actual}} - t_{\text{último\_reporte}}) > 30\text{ s}$, el estado del bus pasa a `SIN_TRANSMISION` independientemente de si su última velocidad reportada fue mayor o igual a cero[cite: 1].
+Se define un umbral máximo de silencio (`TIMEOUT_TRANSMISION_SEG = 30`). Si $(t_{\text{actual}} - t_{\text{reporte}}) > 30\text{ s}$, el estado del bus pasa a `SIN_TRANSMISION` independientemente de si su última velocidad reportada fue mayor o igual a cero.
 
 ---
 
