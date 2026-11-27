@@ -32,12 +32,11 @@ Cuando un recorrido inicia en una franja horaria y finaliza en una franja poster
 *Justificación:* Un recorrido solo aporta al cálculo de velocidad media una vez finalizado; asignar la franja por el instante de cierre garantiza consistencia determinística y evita fraccionar distancias o tiempos de un mismo tramo[cite: 1].
 
 ### RN-03 · Cálculo de Velocidad Media
-La velocidad media ($V_m$) de un corredor y franja horaria se calcula exclusivamente sobre **recorridos terminados** (con evento `ENTRADA` y evento `SALIDA` registrados), dividiendo la suma total de distancias recorridas entre la suma total de tiempos empleados[cite: 1]:
+La velocidad media ($V_m$) de un corredor y franja horaria se calcula exclusivamente sobre **recorridos terminados** (con evento `ENTRADA` y evento `SALIDA` registrados), dividiendo la suma total de distancias recorridas entre la suma total de tiempos empleados:
 
-$$V_m = \frac{\sum_{i=1}^{n} \text{longitud\_km}_i}{\sum_{i=1}^{n} \text{tiempo\_horas}_i}$$
+$$V_m = \frac{\sum_{i=1}^{n} \text{Distancia}_i \text{ (km)}}{\sum_{i=1}^{n} \text{Tiempo}_i \text{ (h)}}$$
 
-*(No se utiliza el promedio aritmético simple de velocidades instantáneas)[cite: 1].*
-
+*(No se utiliza el promedio aritmético simple de velocidades instantáneas).*
 ### RN-04 · Manejo de Tramos sin Recorridos Terminados
 Si un tramo o corredor no registra ningún recorrido terminado dentro de la franja consultada, el sistema debe evitar divisiones por cero y retornar explícitamente el estado **`"sin datos"`**[cite: 1].
 
