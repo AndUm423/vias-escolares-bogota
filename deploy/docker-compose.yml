@@ -33,6 +33,30 @@ services:
       db:
         condition: service_healthy
 
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: vias_escolares_frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+
+  simulador:
+    build:
+      context: ../simulador
+      dockerfile: Dockerfile
+    container_name: vias_escolares_simulador
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000
+      TZ: America/Bogota
+    command: ["python", "simulador.py", "--modo", "jornada"]
+    depends_on:
+      - api
+
 volumes:
   pgdata:
     driver: local

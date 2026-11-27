@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estado de Vías Escolares · Bogotá</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f4f6f9; color: #1e293b; }
+    header { background: #0f172a; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 1.2rem; }
+    .badge-tz { background: #1e293b; border: 1px solid #334155; padding: 4px 10px; border-radius: 6px; font-size: 0.85rem; }
+    .container { max-width: 1280px; margin: 20px auto; padding: 0 16px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; }
+    .card { background: #fff; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); padding: 16px; }
+    .card h2 { margin-top: 0; font-size: 1.05rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
+    #map { height: 420px; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f8fafc; font-weight: 600; }
+    .pill { padding: 3px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; display: inline-block; }
+    .EN_MOVIMIENTO { background: #dcfce7; color: #166534; }
+    .DETENIDO_VEL_CERO { background: #fef3c7; color: #92400e; }
+    .SIN_TRANSMISION { background: #fee2e2; color: #991b1b; }
+    .exclusivo { background: #e0e7ff; color: #3730a3; padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; }
+    .full-width { grid-column: 1 / -1; }
+    .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+    input[type="date"], button { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 500; }
+    button:hover { background: #1d4ed8; }
+    @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🚌 Estado de Vías Escolares · Bogotá D.C.</h1>
+    <span class="badge-tz" id="reloj-bogota">Hora Bogotá: cargando...</span>
+  </header>
+
+  <div class="container">
+    <div class="card">
+      <h2>Mapa de Corredores y Flota en Tiempo Real</h2>
+      <div id="map"></div>
+      <p style="font-size: 0.8rem; color: #64748b; margin-bottom: 0;">
+        Línea azul gruesa: Tramo de uso exclusivo escolar | Línea gris: Corredor mixto. Actualización automática cada 3 s.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Buses Activos y Último Reporte</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Bus</th>
+            <th>Tramo</th>
+            <th>Vel.</th>
+            <th>Último Reporte (BOG)</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-buses">
+          <tr><td colspan="5">Consultando telemetría...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card full-width">
+      <h2>Tablero de Balance de Jornada por Corredor y Franja Horaria</h2>
+      <div class="toolbar">
+        <label for="filtro-fecha"><strong>Fecha (Bogotá):</strong></label>
+        <input type="date" id="filtro-fecha" />
+        <button onclick="cargarTablero()">Actualizar Tablero</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Corredor</th>
+            <th>Tramo</th>
+            <th>Tipo Vía</th>
+            <th>Franja Horaria</th>
+            <th>Recorridos Terminados</th>
+            <th>Velocidad Media</th>
+            <th>Duración Media</th>
+            <th>Buses Distintos (Exclusivos)</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-tablero">
+          <tr><td colspan="8">Cargando indicadores...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const TRAMOS_GEO = {
+      "TRAMO-EXCLUSIVO-3KM": { coords: [[4.7042, -74.0545], [4.7311, -74.0502]], exclusivo: true, nombre: "Carril Escolar Autonorte (3 km)" },
+      "TRAMO-AUTONORTE-SUR": { coords: [[4.6845, -74.0575], [4.7042, -74.0545]], exclusivo: false, nombre: "Autonorte Cll 100 - Cll 127" },
+      "TRAMO-BOYACA-1":      { coords: [[4.6921, -74.0853], [4.7185, -74.0721]], exclusivo: true, nombre: "Av. Boyacá Cll 80 - Cll 116" },
+      "TRAMO-SIN-DATOS":     { coords: [[4.7095, -74.1098], [4.7250, -74.1280]], exclusivo: false, nombre: "Calle 80 - Puente Guadua" }
+    };
+
+    const map = L.map("map").setView([4.705, -74.075], 12);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    Object.entries(TRAMOS_GEO).forEach(([id, info]) => {
+      L.polyline(info.coords, {
+        color: info.exclusivo ? "#2563eb" : "#64748b",
+        weight: info.exclusivo ? 6 : 4,
+        opacity: 0.85
+      }).bindPopup(`<strong>${id}</strong><br>${info.nombre}<br>${info.exclusivo ? "Uso Exclusivo Escolar" : "Vía Mixta"}`).addTo(map);
+    });
+
+    const marcadoresBuses = {};
+
+    function formatearHoraBogota(isoStr) {
+      return new Date(isoStr).toLocaleTimeString("es-CO", { timeZone: "America/Bogota", hour12: false });
+    }
+
+    function actualizarReloj() {
+      const ahora = new Date().toLocaleString("es-CO", { timeZone: "America/Bogota", hour12: false });
+      document.getElementById("reloj-bogota").textContent = `Hora Bogotá: ${ahora}`;
+    }
+
+    async function cargarTiempoReal() {
+      try {
+        const res = await fetch("/api/v1/tiempo-real");
+        const buses = await res.json();
+        const tbody = document.getElementById("tabla-buses");
+
+        if (buses.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5">Sin buses reportando aún.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = buses.map(b => `
+          <tr>
+            <td><strong>${b.bus_id}</strong></td>
+            <td>${b.tramo_id}</td>
+            <td>${b.velocidad_kmh} km/h</td>
+            <td>${formatearHoraBogota(b.ultimo_reporte)} <small>(hace ${Math.round(b.segundos_sin_reporte)}s)</small></td>
+            <td><span class="pill ${b.estado_operativo}">${b.estado_operativo.replaceAll("_", " ")}</span></td>
+          </tr>
+        `).join("");
+
+        buses.forEach(b => {
+          const tramo = TRAMOS_GEO[b.tramo_id];
+          if (!tramo) return;
+          const pos = [
+            (tramo.coords[0][0] + tramo.coords[1][0]) / 2,
+            (tramo.coords[0][1] + tramo.coords[1][1]) / 2
+          ];
+          const popupHtml = `<strong>${b.bus_id}</strong><br>Tramo: ${b.tramo_id}<br>Velocidad: ${b.velocidad_kmh} km/h<br>Estado: ${b.estado_operativo}`;
+          if (marcadoresBuses[b.bus_id]) {
+            marcadoresBuses[b.bus_id].setLatLng(pos).setPopupContent(popupHtml);
+          } else {
+            marcadoresBuses[b.bus_id] = L.marker(pos).addTo(map).bindPopup(popupHtml);
+          }
+        });
+      } catch (e) {
+        console.error("Error consultando tiempo real:", e);
+      }
+    }
+
+    async function cargarTablero() {
+      const fecha = document.getElementById("filtro-fecha").value;
+      const url = fecha ? `/api/v1/tablero?fecha=${fecha}` : "/api/v1/tablero";
+      try {
+        const res = await fetch(url);
+        const filas = await res.json();
+        const tbody = document.getElementById("tabla-tablero");
+
+        tbody.innerHTML = filas.map(f => `
+          <tr>
+            <td>${f.corredor_nombre}</td>
+            <td><strong>${f.tramo_id}</strong><br><small>${f.tramo_nombre}</small></td>
+            <td>${f.es_exclusivo_escolar ? '<span class="exclusivo">Exclusivo Escolar</span>' : 'Mixto'}</td>
+            <td>${f.franja_horaria}</td>
+            <td>${f.recorridos_terminados}</td>
+            <td><strong>${f.velocidad_media_kmh === "sin datos" ? "sin datos" : f.velocidad_media_kmh + " km/h"}</strong></td>
+            <td>${f.duracion_media_min === "sin datos" ? "sin datos" : f.duracion_media_min + " min"}</td>
+            <td>${f.buses_distintos_exclusivos}</td>
+          </tr>
+        `).join("");
+      } catch (e) {
+        console.error("Error consultando tablero:", e);
+      }
+    }
+
+    // Inicializar fecha hoy en Bogotá
+    const hoyBogota = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+    document.getElementById("filtro-fecha").value = hoyBogota;
+
+    actualizarReloj();
+    cargarTiempoReal();
+    cargarTablero();
+    setInterval(actualizarReloj, 1000);
+    setInterval(cargarTiempoReal, 3000);
+    setInterval(cargarTablero, 6000);
+  </script>
+</body>
+</html>

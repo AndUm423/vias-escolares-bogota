@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: vias_escolares_db
+    env_file: .env
+    environment:
+      TZ: America/Bogota
+      PGTZ: America/Bogota
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../api/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api_1:
+    build: ../api
+    container_name: vias_api_1
+    env_file: .env
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api_2:
+    build: ../api
+    container_name: vias_api_2
+    env_file: .env
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  lb:
+    image: nginx:1.27-alpine
+    container_name: vias_api_lb
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./nginx-lb.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api_1
+      - api_2
+
+volumes:
+  pgdata:
