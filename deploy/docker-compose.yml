@@ -19,6 +19,20 @@ services:
       timeout: 5s
       retries: 5
 
+  api:
+    build:
+      context: ../api
+      dockerfile: Dockerfile
+    container_name: vias_escolares_api
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:
     driver: local
