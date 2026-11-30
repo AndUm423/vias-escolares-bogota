@@ -32,11 +32,12 @@ Cuando un recorrido inicia en una franja horaria y finaliza en una franja poster
 *Justificación:* Un recorrido solo aporta al cálculo de velocidad media una vez finalizado; asignar la franja por el instante de cierre garantiza consistencia determinística y evita fraccionar distancias o tiempos de un mismo tramo[cite: 1].
 
 ### RN-03 · Cálculo de Velocidad Media
-La velocidad media ($V_m$) de un corredor y franja horaria se calcula exclusivamente sobre **recorridos terminados** (con evento `ENTRADA` y evento `SALIDA` registrados), dividiendo la suma total de distancias recorridas entre la suma total de tiempos empleados:
+La velocidad media ($V_m$) de un corredor y franja horaria se calcula exclusivamente sobre **recorridos terminados** (con evento `ENTRADA` y evento `SALIDA` registrados), dividiendo la suma total de distancias recorridas entre la suma total de tiempos empleados[cite: 1]:
 
-$$V_m = \frac{\sum_{i=1}^{n} \text{Distancia}_i \text{ (km)}}{\sum_{i=1}^{n} \text{Tiempo}_i \text{ (h)}}$$
+$$V_m = \frac{\sum_{i=1}^{n} \text{Distancia}_i\text{ (km)}}{\sum_{i=1}^{n} \text{Tiempo}_i\text{ (h)}}$$
 
-*(No se utiliza el promedio aritmético simple de velocidades instantáneas).*
+*(No se utiliza el promedio aritmético simple de velocidades instantáneas)[cite: 1].*
+
 ### RN-04 · Manejo de Tramos sin Recorridos Terminados
 Si un tramo o corredor no registra ningún recorrido terminado dentro de la franja consultada, el sistema debe evitar divisiones por cero y retornar explícitamente el estado **`"sin datos"`**[cite: 1].
 
@@ -44,7 +45,7 @@ Si un tramo o corredor no registra ningún recorrido terminado dentro de la fran
 El indicador de buses en vías exclusivas contabiliza el número de vehículos únicos (`COUNT(DISTINCT bus_id)`) que registraron al menos un evento válido en tramos marcados con `es_exclusivo_escolar = TRUE` durante la jornada[cite: 1].
 
 ### RN-06 · Umbral de Pérdida de Transmisión
-Se define un umbral máximo de silencio (`TIMEOUT_TRANSMISION_SEG = 30`). Si $(t_{\text{actual}} - t_{\text{reporte}}) > 30\text{ s}$, el estado del bus pasa a `SIN_TRANSMISION` independientemente de si su última velocidad reportada fue mayor o igual a cero.
+Se define un umbral máximo de silencio (`TIMEOUT_TRANSMISION_SEG = 30`). Si $(t_{\text{actual}} - t_{\text{último\_reporte}}) > 30\text{ s}$, el estado del bus pasa a `SIN_TRANSMISION` independientemente de si su última velocidad reportada fue mayor o igual a cero[cite: 1].
 
 ---
 

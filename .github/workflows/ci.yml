@@ -1,0 +1,80 @@
+name: CI - Vias Escolares Bogota
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-security:
+    name: Pruebas Automatizadas y Analisis de Seguridad
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: vias_escolares
+          POSTGRES_USER: escolar_admin
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd="pg_isready -U escolar_admin -d vias_escolares"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Descargar codigo fuente
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Instalar dependencias y herramientas de auditoria
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          python -m pip install --upgrade pip
+          pip install -r api/requirements.txt -r simulador/requirements.txt bandit pip-audit
+
+      - name: Aplicar esquema y datos semilla en PostgreSQL
+        env:
+          PGPASSWORD: ci_test_password
+        run: |
+          psql -h localhost -U escolar_admin -d vias_escolares -f api/migrations/01_schema.sql
+          psql -h localhost -U escolar_admin -d vias_escolares -f api/migrations/02_seed.sql
+
+      - name: Analisis estatico de seguridad (Bandit)
+        run: |
+          bandit -r api/app simulador -ll
+
+      - name: Ejecutar pruebas unitarias, integracion y contrato
+        env:
+          PYTHONPATH: api
+          DATABASE_URL: postgresql+asyncpg://escolar_admin:ci_test_password@localhost:5432/vias_escolares
+          TZ: America/Bogota
+        run: |
+          pytest api/tests -v
+
+  build-containers:
+    name: Validacion y Construccion de Imagenes Docker
+    runs-on: ubuntu-latest
+    needs: test-and-security
+
+    steps:
+      - name: Descargar codigo fuente
+        uses: actions/checkout@v4
+
+      - name: Preparar entorno efimero sin secretos reales
+        run: |
+          cp deploy/.env.example deploy/.env
+
+      - name: Validar configuracion y construir imagenes Docker Compose
+        run: |
+          docker compose -f deploy/docker-compose.yml config -q
+          docker compose -f deploy/docker-compose.yml build

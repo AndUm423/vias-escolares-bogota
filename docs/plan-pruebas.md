@@ -41,3 +41,26 @@
 3. **Seguridad y SBOM:**
    * Todas las consultas usan parámetros vinculados (`:param`) con SQLAlchemy.
    * Inventario de dependencias generado mediante `pip freeze > docs/evidencias/sbom-requirements.txt`.
+
+---
+
+## 4. Evaluación de Seguridad, Amenazas y SBOM (RA9)
+
+### 4.1 Amenaza Identificada y Controles Implementados
+* **Amenaza (T-01 · Inyección SQL y Manipulación de Telemetría en Ingestión):** Un cliente no autorizado o dispositivo comprometido envía cargas útiles con sentencias SQL maliciosas en campos de texto (`bus_id`, `tramo_id`, `recorrido_id`) o valores fuera de rango (velocidades negativas, tipos de evento inexistentes) hacia `POST /api/v1/eventos` con el fin de alterar el tablero de jornada o extraer información de PostgreSQL.
+* **Controles Defensivos Aplicados:**
+  1. **Validación estricta en capa de borde (`Pydantic v2`):** El esquema `EventoCreate` valida formato `UUID` en `event_id`, restringe `tipo_evento` a una lista cerrada (`ENTRADA`, `REPORTE_VELOCIDAD`, `SALIDA`), limita longitudes de cadena (`max_length`) y exige `velocidad_kmh >= 0`.
+  2. **Consultas 100 % parametrizadas (`SQLAlchemy` + `asyncpg`):** Todas las operaciones de lectura y escritura utilizan parámetros vinculados (`:event_id`, `:bus_id`, `:tramo_id`), eliminando cualquier concatenación dinámica de SQL.
+  3. **Restricciones de integridad referencial en PostgreSQL:** Las claves foráneas (`REFERENCES tramos(id)`) y restricciones `CHECK` bloquean a nivel de motor cualquier registro inconsistente.
+  4. **Aislamiento de secretos:** Las credenciales de base de datos se inyectan exclusivamente mediante variables de entorno (`deploy/.env`) excluidas del control de versiones (`.gitignore`) y de las capas de las imágenes Docker.
+
+### 4.2 Evidencia de Verificación del Control de Seguridad
+
+| Caso | Vector Probado | Petición Enviada (`POST /api/v1/eventos`) | Respuesta Obtenida | Estado |
+| :--- | :--- | :--- | :--- | :--- |
+| **SEC-01** | Inyección SQL en `bus_id` | `{"event_id": "11111111-1111-1111-1111-111111111111", "bus_id": "BUS'; DROP TABLE recorridos;--", "recorrido_id": "REC-SEC-1", "tramo_id": "TRAMO-EXCLUSIVO-3KM", "tipo_evento": "ENTRADA", "velocidad_kmh": 20, "timestamp": "2026-11-27T10:00:00-05:00"}` | Se almacena como cadena literal inofensiva sin ejecutar SQL; la tabla `recorridos` permanece intacta. | Mitigado |
+| **SEC-02** | Velocidad negativa / manipulación de métricas | `{"event_id": "22222222-2222-2222-2222-222222222222", "bus_id": "BUS-101", "recorrido_id": "REC-SEC-2", "tramo_id": "TRAMO-EXCLUSIVO-3KM", "tipo_evento": "REPORTE_VELOCIDAD", "velocidad_kmh": -45.0, "timestamp": "2026-11-27T10:01:00-05:00"}` | `HTTP 422 Unprocessable Entity` (`Input should be greater than or equal to 0`). Rechazado antes de acceder a BD. | Mitigado |
+
+### 4.3 Revisión de Dependencias e Inventario de Componentes (SBOM)
+* **Inventario de componentes (SBOM):** Registrado en `docs/evidencias/sbom-requirements.txt` con las versiones exactas fijadas de FastAPI, Uvicorn, SQLAlchemy, Asyncpg, Pydantic y HTTPX.
+* **Análisis estático automatizado:** Integrado en el pipeline `.github/workflows/ci.yml` mediante `bandit -r api/app simulador -ll` para detectar patrones inseguros en código Python antes de construir las imágenes.
