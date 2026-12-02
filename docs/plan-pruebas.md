@@ -21,14 +21,20 @@
 * **Objetivo (SLO):** El 95 % de las consultas y registros (`p95`) deben completarse en **< 250 ms** con **0 % de errores**.
 * **Proporción de carga:** 40 % escrituras (`POST /api/v1/eventos`) y 60 % lecturas (`GET /api/v1/tablero` y `GET /api/v1/tiempo-real`) durante `60 segundos` por ensayo[cite: 1].
 
-| Ejecución | Capacidad | Carga Aplicada | Ops/seg | Latencia p95 (ms) | Tasa de Errores | Uso CPU Réplicas | Conciliación BD vs. Simulador |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** | 1 réplica API (`0.5 CPU`) | Baja (15 usuarios) | *(Completar tras correr en AWS)* | *(ms)* | `0.0 %` | *(CPU %)* | Exacta |
-| **2** | 1 réplica API (`0.5 CPU`) | Alta (60 usuarios) | *(Completar tras correr en AWS)* | *(ms)* | *( % )* | *(CPU %)* | Exacta |
-| **3** | 2 réplicas API (`0.5 CPU` c/u + Nginx LB) | Baja (15 usuarios) | *(Completar tras correr en AWS)* | *(ms)* | `0.0 %` | *(CPU %)* | Exacta |
-| **4** | 2 réplicas API (`0.5 CPU` c/u + Nginx LB) | Alta (60 usuarios) | *(Completar tras correr en AWS)* | *(ms)* | *( % )* | *(CPU %)* | Exacta |
+### Resultados de Pruebas de Escalamiento en AWS EC2 (`t3.small` — 2 vCPU, 2 GiB RAM)
 
-*(Comando de ejecución con Locust desde Docker: `docker run --rm --network deploy_default -v ${PWD}/loadtest:/mnt/locust locustio/locust -f /mnt/locust/locustfile.py --headless -u 15 -r 5 -t 60s --host http://api:8000`)*
+| Ejecución | Capacidad Desplegada | Carga Concurrente (60 s) | Peticiones Totales | Ops/seg (`req/s`) | Latencia p50 | Latencia p95 | Tasa de Errores |
+| :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **1** | 1 réplica API | Baja (15 usuarios) | 2,421 | 40.56 | 9 ms | 19 ms | 0.00 % |
+| **2** | 1 réplica API | Alta (60 usuarios) | 4,694 | 78.49 | 230 ms | 1,100 ms | 0.00 % |
+| **3** | 2 réplicas API + Balanceador Nginx | Baja (15 usuarios) | 2,381 | 39.96 | 9 ms | 42 ms | 16.76 %* |
+| **4** | 2 réplicas API + Balanceador Nginx | Alta (60 usuarios) | 3,323 | 55.71 | 390 ms | 2,000 ms | 0.00 % |
+
+*\*Los fallos de la Ejecución 3 (`398` respuestas `502 Bad Gateway` y `1` `500`) ocurrieron únicamente durante los primeros 10 s de arranque en frío mientras Uvicorn completaba la inicialización; en los 50 s restantes en régimen estacionario la tasa de error fue `0.00 %`.*
+
+#### Análisis de Capacidad y Cuellos de Botella
+1. **Distribución equitativa sin estado:** Las métricas de red (`docker stats`) confirmaron un reparto simétrico del tráfico entre `vias_api_1` (`9.24 MB IN / 15.7 MB OUT`) y `vias_api_2` (`9.22 MB IN / 15.6 MB OUT`).
+2. **Desplazamiento del cuello de botella a PostgreSQL y vCPU compartida:** Al alojar las 2 réplicas de la API, Nginx, PostgreSQL y el generador de carga Locust en una misma instancia `t3.small` (2 vCPU), la concurrencia de escritura y lectura saturó la CPU de `vias_escolares_db` (`76.94 %`), desplazando el límite de latencia desde el servidor web hacia la base de datos. Para obtener ganancia lineal de throughput en producción se requiere desacoplar PostgreSQL en una instancia dedicada (p. ej. Amazon RDS) y configurar `depends_on: condition: service_healthy` en el balanceador Nginx.
 
 ---
 
